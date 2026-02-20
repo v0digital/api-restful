@@ -1,0 +1,93 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  USER
+}
+
+model User {
+  id            String         @id @default(uuid())
+  name          String
+  email         String         @unique
+  password      String
+  image         String?        @db.LongText
+  role          Role           @default(USER)
+  status        Boolean        @default(true)
+
+  // Campo para integração RESTful
+  apiKey        String?        @unique @db.VarChar(255)
+
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@map("users")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  title     String
+  message   String   @db.Text
+  isRead    Boolean  @default(false)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String   // EX: "CREATE", "UPDATE", "DELETE", "LOGIN"
+  resource  String   // EX: "SETTINGS", "USERS", "PROFILE"
+  details   String?  @db.LongText // Garantindo suporte para payloads grandes de ERP
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  ip        String?
+  userAgent String?  @db.Text // Importante para segurança em ERP
+  createdAt DateTime @default(now())
+
+  @@index([resource])
+  @@index([action])
+  @@index([userId])
+  @@map("audit_logs")
+}
+
+model SystemSettings {
+  id           String   @id @default("global_settings")
+  domain       String   @default("v0digital.com.br")
+  serverName   String   @default("erp-production")
+  logsEnabled  Boolean  @default(false)
+
+  // Metadados técnicos
+  maintenance  Boolean  @default(false)
+  proxyStatus  String   @default("active")
+
+  updatedAt    DateTime @updatedAt
+
+  @@map("system_settings")
+}
+
+model App {
+  id          String   @id @default(uuid())
+  name        String
+  description String
+  slug        String   @unique
+  icon        String   // Nome do ícone do Lucide
+  status      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("apps")
+}
