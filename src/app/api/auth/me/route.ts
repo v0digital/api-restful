@@ -17,8 +17,30 @@ export async function GET() {
         const user = await prisma.user.findUnique({
             where: { id: userId },
             select: {
+                id: true,
                 name: true,
-                image: true // Adicionado o select da imagem aqui
+                email: true,
+                username: true,
+                bio: true,
+                profession: true,
+                company: true,
+                location: true,
+                instagram: true,
+                github: true,
+                youtube: true,
+                twitch: true,
+                role: true,
+                image: true,
+                createdAt: true,
+                workspaces: {
+                    select: {
+                        workspace: {
+                            select: {
+                                name: true
+                            }
+                        }
+                    }
+                }
             }
         });
 
@@ -27,9 +49,8 @@ export async function GET() {
         }
 
         return NextResponse.json({
-            name: user.name,
+            ...user,
             device: device,
-            image: user.image, // Retornando a imagem para o front
             initial: user.name.charAt(0).toUpperCase()
         });
     } catch (error) {

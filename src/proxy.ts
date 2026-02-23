@@ -4,102 +4,112 @@ import type { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
 export async function proxy(request: NextRequest) {
-    const { pathname } = request.nextUrl;
+    const { pathname, search } = request.nextUrl;
+    const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000';
 
-    // 1. Interceptação e proteção para as rotas da api
-    if (pathname.startsWith('/api/') && !pathname.startsWith('/api/auth/')) {
-        const sessionCookie = request.cookies.get('saas_session')?.value;
-        const authorization = request.headers.get('authorization');
-
-        // Validação híbrida (Sessão, Chave Mestra ou Chave Dinâmica do Manager)
-        const hasValidSession = !!sessionCookie;
-        const hasValidApiToken = authorization === `Bearer ${process.env.API_SECRET_KEY}`;
-
-        // Verificação de API Key dinâmica (sk_live_...) para integrações RESTful
-        let hasValidDynamicKey = false;
-        let managerId = null;
-
-        if (!hasValidSession && !hasValidApiToken && authorization?.startsWith('Bearer sk_live_')) {
-            const token = authorization.replace('Bearer ', '');
-            const user = await prisma.user.findUnique({
-                where: { apiKey: token, status: true },
-                select: { id: true, role: true }
-            });
-
-            if (user && (user.role === 'MANAGER' || user.role === 'ADMIN')) {
-                hasValidDynamicKey = true;
-                managerId = user.id;
-            }
-        }
-
-        if (!hasValidSession && !hasValidApiToken && !hasValidDynamicKey) {
-            return NextResponse.json(
-                { error: 'acesso bloqueado: credenciais inválidas ou ausentes' },
-                { status: 401 }
-            );
-        }
-
-        // 2. Regras Reais para Comandos de Servidor (Purge/Logs)
-        if (pathname.startsWith('/api/server/')) {
-            // Apenas administradores logados podem disparar comandos de servidor
-            const userRole = request.headers.get('x-user-role');
-
-            // Proteção contra ataques de negação de serviço no Purge do Nginx
-            if (pathname.includes('/purge') && request.method === 'POST') {
-                const lastPurge = request.cookies.get('last_purge_timestamp')?.value;
-                const now = Date.now();
-
-                if (lastPurge && now - parseInt(lastPurge) < 30000) { // Intervalo de 30s
-                    return NextResponse.json(
-                        { error: 'limite de taxa atingido: aguarde 30 segundos' },
-                        { status: 429 }
-                    );
-                }
-            }
-        }
+    // 1. Público e Assets
+    if (
+        pathname.startsWith('/_next/') ||
+        pathname === '/login' ||
+        pathname === '/favicon.ico' ||
+        pathname.startsWith('/public/') ||
+        pathname.startsWith('/api/auth/')
+    ) {
+        return NextResponse.next();
     }
 
-    // 2.1 Proteção de Rotas do Dashboard (Redirecionamento se não logado)
-    if (pathname.startsWith('/dashboard')) {
-        const session = request.cookies.get('saas_session')?.value;
+    // 2. APIs Locais (Resolvidas internamente pelo Next.js/Prisma)
+    const localApiRoutes = [
+        '/api/profile',
+        '/api/audit',
+        '/api/security',
+        '/api/webhooks',
+        '/api/keys',
+        '/api/users',
+        '/api/members',
+        '/api/projects',
+        '/api/tasks', // CORREÇÃO: Inclusão obrigatória para funcionamento da rota
+        '/api/search',
+        '/api/dashboard'
+    ];
+
+    const isLocalApi = localApiRoutes.some(route => pathname.startsWith(route));
+
+    // 3. API v1 Externa
+    if (pathname.startsWith('/api/v1/')) {
+        const apiKey = request.headers.get('x-api-key');
+        if (!apiKey) return applySecurityHeaders(NextResponse.json({ error: 'x-api-key missing' }, { status: 401 }), pathname);
+
+        const keyData = await prisma.apiKey.findUnique({
+            where: { key: apiKey },
+            include: { workspace: true }
+        });
+
+        if (!keyData) {
+            return applySecurityHeaders(NextResponse.json({ error: 'invalid or expired key' }, { status: 401 }), pathname);
+        }
+        return forwardToBackend(request, backendUrl, keyData.workspaceId);
+    }
+
+    // 4. Verificação de Sessão
+    const session = request.cookies.get('saas_session')?.value;
+    const isDashboard = pathname.startsWith('/dashboard');
+    const isApi = pathname.startsWith('/api/');
+
+    if (isDashboard || isApi) {
         if (!session) {
+            if (isApi) return applySecurityHeaders(NextResponse.json({ error: 'unauthorized' }, { status: 401 }), pathname);
             return NextResponse.redirect(new URL('/login', request.url));
         }
+
+        // CORREÇÃO: Se for API local, libera para o Route Handler do Next.js
+        if (isLocalApi) {
+            return applySecurityHeaders(NextResponse.next(), pathname);
+        }
+
+        if (isApi) {
+            return forwardToBackend(request, backendUrl);
+        }
     }
 
-    const response = NextResponse.next();
-
-    // 2.2 Persistência do timestamp para Rate Limit de Purge
-    if (pathname.includes('/purge') && request.method === 'POST' && response.status === 200) {
-        response.cookies.set('last_purge_timestamp', Date.now().toString(), {
-            path: '/',
-            httpOnly: true,
-            secure: true,
-            sameSite: 'strict'
-        });
-    }
-
-    // 3. Injeção de cabeçalhos de segurança (Tailwind v4 ERP Standard)
-    response.headers.set('x-dns-prefetch-control', 'on');
-    response.headers.set('strict-transport-security', 'max-age=63072000; includeSubDomains; preload');
-    response.headers.set('x-frame-options', 'SAMEORIGIN');
-    response.headers.set('x-content-type-options', 'nosniff');
-    response.headers.set('referrer-policy', 'origin-when-cross-origin');
-
-    // Ocultar tecnologias do servidor para evitar Fingerprinting
-    response.headers.set('x-powered-by', 'Matrix ERP Engine');
-
-    // Proteção adicional para os botões de Logs/WebSocket
-    if (pathname.includes('/logs')) {
-        response.headers.set('x-accel-buffering', 'no'); // Essencial para streaming de logs no Nginx
-    }
-
-    return response;
+    return applySecurityHeaders(NextResponse.next(), pathname);
 }
 
-export const config = {
-    matcher: [
-        '/api/:path*',
-        '/((?!_next/static|_next/image|favicon.ico|public/).*)',
-    ],
-};
+async function forwardToBackend(request: NextRequest, backendUrl: string, workspaceId?: string) {
+    const { pathname, search } = request.nextUrl;
+    const targetUrl = `${backendUrl}${pathname}${search}`;
+    const headers = new Headers(request.headers);
+
+    if (workspaceId) headers.set('x-workspace-id', workspaceId);
+
+    try {
+        const response = await fetch(targetUrl, {
+            method: request.method,
+            headers: headers,
+            body: request.method !== 'GET' && request.method !== 'HEAD' ? await request.blob() : undefined,
+            cache: 'no-store',
+        });
+
+        const responseData = await response.blob();
+        return applySecurityHeaders(new NextResponse(responseData, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers,
+        }), pathname);
+    } catch (error) {
+        return NextResponse.json({ error: 'Backend connection failed' }, { status: 502 });
+    }
+}
+
+function applySecurityHeaders(response: NextResponse, pathname: string) {
+    const headers = {
+        'x-dns-prefetch-control': 'on',
+        'strict-transport-security': 'max-age=63072000; includeSubDomains; preload',
+        'x-frame-options': 'SAMEORIGIN',
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'origin-when-cross-origin',
+        'x-powered-by': 'V0 Digital ERP Engine',
+    };
+    Object.entries(headers).forEach(([key, value]) => response.headers.set(key, value));
+    return response;
+}

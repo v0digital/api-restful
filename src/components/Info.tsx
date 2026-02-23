@@ -1,110 +1,190 @@
-// src/components/Sidebar.tsx
+// src/components/dashboard/Info.tsx
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { AiOutlineApi, AiOutlineBook, AiOutlineFileProtect, AiOutlineHistory, AiOutlineSetting, AiOutlineUserSwitch } from 'react-icons/ai';
-import { Button } from './ui';
+import { useRouter } from 'next/navigation';
+import {
+    AiOutlineGlobal,
+    AiOutlineMail,
+    AiOutlinePartition,
+    AiOutlineSafetyCertificate,
+    AiOutlineTeam,
+    AiOutlineGithub,
+    AiOutlineYoutube,
+    AiOutlineTwitch,
+    AiOutlineLink,
+    AiOutlineBank
+} from 'react-icons/ai';
+import { BiSolidBadgeCheck } from 'react-icons/bi';
 
-const navLinks = [
-    { name: 'Visão Geral', href: '/dashboard', icon: AiOutlineBook },
-    { name: 'Usuários e Acessos', href: '/dashboard/users', icon: AiOutlineUserSwitch },
-    { name: 'Logs de Auditoria', href: '/dashboard/logs', icon: AiOutlineHistory },
-    { name: 'Configurações da API', href: '/dashboard/settings', icon: AiOutlineSetting },
-    { name: 'Chave de acesso da API', href: '/dashboard/api', icon: AiOutlineApi },
-    { name: 'Documentação', href: '/dashboard/docs', icon: AiOutlineFileProtect },
-];
+interface UserProfile {
+    name: string;
+    bio: string;
+    profession: string;
+    company: string;
+    website: string;
+    twitch: string;
+    github: string;
+    youtube: string;
+    role: string;
+    email: string;
+    workspace: string;
+    location: string;
+    image: string | null;
+    status: 'online' | 'offline';
+}
 
 export function Info() {
     const router = useRouter();
-    const pathname = usePathname();
-
-    // Estados para os dados autenticados
-    const [userData, setUserData] = useState({
-        name: 'Carregando...',
-        device: 'Sincronizando...',
-        image: null as string | null // Adicionado campo de imagem
-    });
+    const [user, setUser] = useState<UserProfile | null>(null);
 
     useEffect(() => {
-        // Busca os dados da API que consome seu lib/auth.ts
         const fetchProfile = async () => {
             try {
                 const res = await fetch('/api/auth/me');
                 if (res.ok) {
                     const data = await res.json();
-                    setUserData({
+                    setUser({
                         name: data.name,
-                        device: data.device,
-                        image: data.image // Setando a imagem recebida
+                        bio: data.bio,
+                        profession: data.profession,
+                        company: data.company,
+                        website: data.website,
+                        twitch: data.twitch,
+                        github: data.github,
+                        youtube: data.youtube,
+                        role: data.role || 'Developer',
+                        email: data.email,
+                        workspace: data.workspaceName || 'V0 Digital',
+                        location: data.location || 'Brasil',
+                        image: data.image,
+                        status: 'online'
                     });
                 }
             } catch (error) {
-                console.error("Erro ao carregar perfil");
+                // Erro tratado sem poluição visual
             }
         };
         fetchProfile();
     }, []);
 
+    if (!user) return <div className="w-full md:w-72 border border-gray-200 dark:border-gray-800 h-96 rounded-3xl" />;
+
     return (
         <aside className="w-full md:w-72 shrink-0 flex flex-col gap-6">
-            <div className="flex flex-col justify-start gap-3 pb-6 border-b border-gray-200 dark:border-gray-800">
-                <div className="w-75 h-75 rounded-full bg-gray-800 dark:bg-gray-50 flex items-center justify-center overflow-hidden mb-2">
-                    {userData.image ? (
-                        <img src={userData.image} alt={userData.name} className="w-full h-full object-cover" />
-                    ) : (
-                        <span className="text-white dark:text-gray-900 font-semibold text-lg">
-                            {userData.name.charAt(0).toUpperCase()}
-                        </span>
-                    )}
+            {/* Seção de Avatar e Nome */}
+            <div className="flex flex-col gap-4">
+                <div className="relative w-full aspect-square max-w-70 rounded-full border border-gray-200 dark:border-gray-800">
+                    <div className="w-full h-full rounded-full overflow-hidden">
+                        {user.image ? (
+                            <img src={user.image} alt={user.name} className="w-full h-full object-cover" />
+                        ) : (
+                            <div className="w-full h-full flex items-center justify-center bg-gray-100 dark:bg-gray-900">
+                                <span className="text-4xl text-gray-800 dark:text-gray-50 font-black uppercase">
+                                    {user.name.charAt(0)}
+                                </span>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Status Indicator à frente do elemento */}
+                    <div className="absolute bottom-10 right-4.5 w-6 h-6 rounded-full border-2 border-white dark:border-gray-950 bg-green-500 z-50" />
                 </div>
-                <div>
-                    <h2 className="text-2xl font-semibold text-gray-800 dark:text-gray-50">
-                        {userData.name}
+
+                <div className="relative">
+                    <h2 className="text-2xl font-black text-gray-800 dark:text-gray-50 leading-none tracking-tighter uppercase">
+                        {user.name}
                     </h2>
-                    <span className="text-md text-gray-500 dark:text-gray-100 uppercase font-medium">
-                        {userData.device}
-                    </span>
-                </div>
-                <div>
-                    <p className="pb-6 text-sm text-gray-500 dark:text-gray-100">
-                        Especialistas em desenvolvimento de alta performance com Next.js e Laravel para empresas que buscam escala, elegância e precisão técnica.
+                    <div className="absolute right-18 bottom-11">
+                        <BiSolidBadgeCheck className="w-4 h-4 text-blue-400" />
+                    </div>
+                    <p className="text-sm text-gray-500 dark:text-gray-100 font-bold mt-1">
+                        @{user.name.toLowerCase().replace(/\s/g, '')}
                     </p>
-                    <Button
-                        onClick={() => router.push('/dashboard/profile')}
-                        variant="outline"
-                        className="w-full h-8 bg-gray-100! dark:bg-gray-900! hover:bg-gray-200! dark:hover:bg-gray-800! text-gray-800 dark:text-gray-50"
-                    >
-                        Editar Perfil
-                    </Button>
                 </div>
             </div>
 
+            {/* Bio Técnica */}
             <div>
-                <div className="mb-3 px-1">
-                    <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-50">Módulos do Sistema</h3>
-                </div>
-                <nav className="flex flex-col gap-1">
-                    {navLinks.map((link) => {
-                        const Icon = link.icon;
-                        const isActive = pathname === link.href || (link.href !== '/dashboard' && pathname.startsWith(link.href));
+                <p className="text-xs text-gray-400 dark:text-gray-200 leading-relaxed font-medium">
+                    {user.bio || 'Especialista em arquiteturas dinâmicas e ERPs profissionais.'}
+                </p>
+            </div>
 
-                        return (
-                            <Link
-                                key={link.href}
-                                href={link.href}
-                                className={`flex items-center gap-2 px-3 py-2 text-sm rounded-md transition-colors ${isActive
-                                    ? 'bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-50'
-                                    : 'text-gray-500 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-800 dark:hover:text-gray-50'
-                                    }`}
-                            >
-                                <Icon className={`w-4 h-4 ${isActive ? 'text-gray-800 dark:text-gray-50' : 'text-gray-400 dark:text-gray-200'}`} />
-                                <span className="font-medium">{link.name}</span>
-                            </Link>
-                        );
-                    })}
-                </nav>
+            <button
+                onClick={() => router.push('/dashboard/profile')}
+                className="w-full h-12 border border-gray-300/50 dark:border-gray-800/50 bg-gray-200 hover:bg-gray-200/80 dark:bg-gray-800 dark:hover:bg-gray-800/80 text-gray-500 dark:text-gray-50 font-black text-[10px] uppercase tracking-widest rounded-xl cursor-pointer"
+            >
+                Editar Perfil
+            </button>
+
+            {/* Metadados Técnicos do Banco */}
+            <div className="flex flex-col gap-3 pt-2">
+                <div className="flex items-center gap-3 text-xs font-bold text-gray-500 dark:text-gray-100">
+                    <AiOutlineTeam className="w-4 h-4 text-gray-400" />
+                    <span className="text-gray-800 dark:text-gray-50">{user.workspace}</span>
+                </div>
+                <div className="flex items-center gap-3 text-xs font-bold text-gray-500 dark:text-gray-100">
+                    <AiOutlinePartition className="w-4 h-4 text-gray-400" />
+                    <span>{user.role}</span>
+                </div>
+                <div className="flex items-center gap-3 text-xs font-bold text-gray-500 dark:text-gray-100">
+                    <AiOutlineBank className="w-4 h-4 text-gray-400" />
+                    <span>{user.company || 'N/A'}</span>
+                </div>
+                <div className="flex items-center gap-3 text-xs font-bold text-gray-500 dark:text-gray-100">
+                    <AiOutlineGlobal className="w-4 h-4 text-gray-400" />
+                    <span>{user.location}</span>
+                </div>
+                <div className="flex items-center gap-3 text-xs font-bold text-gray-500 dark:text-gray-100 overflow-hidden">
+                    <AiOutlineMail className="w-4 h-4 text-gray-400" />
+                    <span className="truncate">{user.email}</span>
+                </div>
+
+                {/* Links e Redes Sociais */}
+                {user.website && (
+                    <div className="flex items-center gap-3 text-xs font-bold text-gray-500 dark:text-gray-100">
+                        <AiOutlineLink className="w-4 h-4 text-gray-400" />
+                        <span className="truncate">{user.website}</span>
+                    </div>
+                )}
+                {user.github && (
+                    <div className="flex items-center gap-3 text-xs font-bold text-gray-500 dark:text-gray-100">
+                        <AiOutlineGithub className="w-4 h-4 text-gray-400" />
+                        <span>{user.github}</span>
+                    </div>
+                )}
+                {user.youtube && (
+                    <div className="flex items-center gap-3 text-xs font-bold text-gray-500 dark:text-gray-100">
+                        <AiOutlineYoutube className="w-4 h-4 text-gray-400" />
+                        <span>{user.youtube}</span>
+                    </div>
+                )}
+                {user.twitch && (
+                    <div className="flex items-center gap-3 text-xs font-bold text-gray-500 dark:text-gray-100">
+                        <AiOutlineTwitch className="w-4 h-4 text-gray-400" />
+                        <span>{user.twitch}</span>
+                    </div>
+                )}
+
+                <div className="flex items-center gap-3 text-xs font-bold text-gray-500 dark:text-gray-100 pt-2">
+                    <AiOutlineSafetyCertificate className="w-4 h-4 text-gray-400" />
+                    <span className="text-green-600 dark:text-green-400 text-[10px] uppercase tracking-widest">
+                        Verificado
+                    </span>
+                </div>
+            </div>
+
+            <div className="pt-6 border-t border-gray-200 dark:border-gray-800">
+                <h3 className="text-[10px] font-black text-gray-800 dark:text-gray-50 uppercase tracking-widest mb-4">Organizações</h3>
+                <div className="flex gap-2">
+                    <div className="w-10 h-10 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-100 dark:bg-gray-900 flex items-center justify-center font-black text-[10px] text-gray-400 uppercase">
+                        V0
+                    </div>
+                    <div className="w-10 h-10 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-100 dark:bg-gray-900 flex items-center justify-center font-black text-[10px] text-gray-400 uppercase">
+                        ERP
+                    </div>
+                </div>
             </div>
         </aside>
     );

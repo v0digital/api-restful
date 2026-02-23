@@ -1,4 +1,5 @@
 // prisma/schema.prisma
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -14,80 +15,147 @@ enum Role {
   USER
 }
 
-model User {
-  id            String         @id @default(uuid())
-  name          String
-  email         String         @unique
-  password      String
-  image         String?        @db.LongText
-  role          Role           @default(USER)
-  status        Boolean        @default(true)
-
-  // Campo para integração RESTful
-  apiKey        String?        @unique @db.VarChar(255)
-
-  notifications Notification[]
-  auditLogs     AuditLog[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-
-  @@map("users")
+enum TaskStatus {
+  BACKLOG
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+  CANCELED
 }
 
-model Notification {
-  id        String   @id @default(uuid())
-  title     String
-  message   String   @db.Text
-  isRead    Boolean  @default(false)
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  username      String?   @unique
+  password      String
+  image         String?   @db.LongText
+  bio           String?   @db.Text
+  profession    String?
+  company       String?
+  location      String?
+  instagram     String?
+  github        String?
+  youtube       String?
+  twitch        String?
+  role          Role      @default(USER)
 
-  @@index([userId])
-  @@map("notifications")
+  // Relacionamentos
+  workspaces    WorkspaceMember[]
+  createdTasks  Task[]    @relation("CreatedBy")
+  assignedTasks Task[]    @relation("AssignedTo")
+  sessions      Session[]
+  auditLogs     AuditLog[]
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  device       String
+  browser      String
+  location     String
+  ip           String
+  isCurrent    Boolean  @default(false)
+  lastActive   DateTime @default(now())
+
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt    DateTime @default(now())
 }
 
 model AuditLog {
   id        String   @id @default(cuid())
-  action    String   // EX: "CREATE", "UPDATE", "DELETE", "LOGIN"
-  resource  String   // EX: "SETTINGS", "USERS", "PROFILE"
-  details   String?  @db.LongText // Garantindo suporte para payloads grandes de ERP
+  action    String
+  resource  String
+  payload   Json?
+  ip        String?
+  status    Int      @default(200)
+
   userId    String?
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  ip        String?
-  userAgent String?  @db.Text // Importante para segurança em ERP
+
   createdAt DateTime @default(now())
-
-  @@index([resource])
-  @@index([action])
-  @@index([userId])
-  @@map("audit_logs")
 }
 
-model SystemSettings {
-  id           String   @id @default("global_settings")
-  domain       String   @default("v0digital.com.br")
-  serverName   String   @default("erp-production")
-  logsEnabled  Boolean  @default(false)
-
-  // Metadados técnicos
-  maintenance  Boolean  @default(false)
-  proxyStatus  String   @default("active")
-
-  updatedAt    DateTime @updatedAt
-
-  @@map("system_settings")
-}
-
-model App {
-  id          String   @id @default(uuid())
+model Workspace {
+  id          String   @id @default(cuid())
   name        String
-  description String
   slug        String   @unique
-  icon        String   // Nome do ícone do Lucide
-  status      Boolean  @default(true)
+  logo        String?
+  inviteCode  String?  @unique
+
+  members     WorkspaceMember[]
+  projects    Project[]
+  apiKeys     ApiKey[]
+  webhooks    Webhook[]
+
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
 
-  @@map("apps")
+model WorkspaceMember {
+  id          String    @id @default(cuid())
+  role        Role      @default(USER)
+  userId      String
+  workspaceId String
+  user        User      @relation(fields: [userId], references: [id])
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@unique([userId, workspaceId])
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  status      String   @default("active")
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  tasks       Task[]
+  slug        String   @unique
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Task {
+  id           String     @id @default(cuid())
+  title        String
+  description  String?
+  status       TaskStatus @default(TODO)
+  priority     Int        @default(1)
+  dueDate      DateTime?
+  projectId    String
+  project      Project    @relation(fields: [projectId], references: [id])
+  createdById  String
+  createdBy    User       @relation("CreatedBy", fields: [createdById], references: [id])
+  assignedToId String?
+  assignedTo   User?      @relation("AssignedTo", fields: [assignedToId], references: [id])
+
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+model ApiKey {
+  id          String    @id @default(cuid())
+  key         String    @unique
+  name        String?
+  expiresAt   DateTime?
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  createdAt   DateTime  @default(now())
+}
+
+model Webhook {
+  id          String    @id @default(cuid())
+  url         String
+  events      Json
+  secret      String?
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  createdAt   DateTime  @default(now())
 }

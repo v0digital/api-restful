@@ -135,7 +135,7 @@ const Modal = ({ isOpen, onClose, title, children }: ModalProps) => {
 interface DropdownProps {
     label: React.ReactNode;
     children: React.ReactNode;
-    align?: 'left' | 'right';
+    align?: 'left' | 'right' | 'center' | 'end';
 }
 
 const Dropdown = ({ label, children, align = 'right' }: DropdownProps) => {
@@ -155,7 +155,7 @@ const Dropdown = ({ label, children, align = 'right' }: DropdownProps) => {
             <div onClick={() => setOpen(!open)} className="cursor-pointer">{label}</div>
             {open && (
                 <motion.div
-                    className={`absolute z-50 mt-2 min-w-32 overflow-hidden rounded-md border shadow-md animate-in slide-in-from-top-1 border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950 ${align === 'right' ? 'right-0' : 'left-0'}`}
+                    className={`absolute z-50 mt-2 min-w-32 overflow-hidden rounded-md border shadow-md animate-in slide-in-from-top-1 border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950 ${align === 'right' ? 'left-0' : 'right-0'}`}
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -10 }}

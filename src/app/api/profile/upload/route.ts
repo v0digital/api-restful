@@ -2,49 +2,33 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
-export const dynamic = 'force-dynamic';
-
 export async function POST(request: Request) {
     try {
-        const body = await request.json();
-        const { image } = body;
+        const { image, userId } = await request.json();
 
-        if (!image) {
-            return NextResponse.json({ error: 'Nenhuma imagem fornecida' }, { status: 400 });
+        if (!image || !userId) {
+            return NextResponse.json({ error: 'Incomplete data' }, { status: 400 });
         }
 
-        // Busca o usuário primeiro para garantir o ID para o Log
-        const user = await prisma.user.findUnique({
-            where: { email: 'admin@admin.com' }
-        });
-
-        if (!user) {
-            return NextResponse.json({ error: 'Usuário não encontrado' }, { status: 404 });
-        }
-
-        const updatedUser = await prisma.user.update({
-            where: { id: user.id },
-            data: { image: image },
+        const updated = await prisma.user.update({
+            where: { id: userId },
+            data: { image },
             select: { image: true }
         });
 
         await prisma.auditLog.create({
             data: {
-                action: 'UPDATE',
-                resource: 'PROFILE_IMAGE',
-                details: 'Avatar atualizado via Base64 (LongText)',
-                userId: user.id,
-                ip: request.headers.get('x-forwarded-for') || '127.0.0.1'
+                action: 'UPDATE_AVATAR',
+                resource: 'USERS',
+                userId: userId,
+                ip: request.headers.get('x-forwarded-for') || '127.0.0.1',
+                status: 200,
+                payload: { event: 'image_upload' }
             }
         });
 
-        return NextResponse.json({
-            success: true,
-            image: updatedUser.image
-        });
-
-    } catch (error: any) {
-        console.error(' [PROFILE_UPLOAD_ERROR]:', error.message);
-        return NextResponse.json({ error: 'Erro ao salvar no banco. Verifique o tamanho do pacote MySQL.' }, { status: 500 });
+        return NextResponse.json({ success: true, image: updated.image });
+    } catch (error) {
+        return NextResponse.json({ error: 'Upload failed' }, { status: 500 });
     }
 }
