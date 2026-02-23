@@ -177,6 +177,6 @@ npm run dev
 
 O sistema estará rodando na porta `3000`. Todo o tráfego da API passará pelo monitoramento do `src/proxy.ts`.
 
-```
+---
 
-```
+*Desenvolvido por [Leonardo Firme](https://github.com/LeonardoFirme).*
